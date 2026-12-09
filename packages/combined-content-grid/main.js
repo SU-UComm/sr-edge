@@ -274,6 +274,12 @@ export default {
             }
         }
 
+        // These promises start before `await dataPromise`; mark them handled so an
+        // early rejection isn't an unhandled rejection (which crashes Node).
+        // Real handling still happens in fetchWithGracefulFailure below.
+        [headingDataPromise, eventDataPromise, announcementDataPromise, announcementPageDataPromise]
+            .forEach((p) => p?.catch?.(() => {}));
+
         const errorComments = [];
         let data;
         try {
