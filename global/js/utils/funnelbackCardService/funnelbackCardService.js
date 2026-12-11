@@ -27,19 +27,37 @@ export class funnelbackCardService {
     }
 
     /**
-     * will be injected into the adapter's instance
-     * to get all card data
+     * fetches the FB query and parses it as JSON, throwing a descriptive
+     * error when the response isn't JSON (e.g. a Cloudflare challenge page)
      *
-     * @returns {array}
+     * @returns {Promise<object>}
      */
-    async getCards() {
+    async fetchJson() {
         const query = this.validateQuery();
 
         const res = await fetch(query).catch((error) => {
             throw new Error(error);
         });
 
-        const json = await res.json();
+        const contentType = res.headers?.get?.("content-type") ?? "";
+
+        if (!res.ok || (contentType && !contentType.includes("json"))) {
+            throw new Error(
+                `Funnelback request failed (status ${res.status}, content-type "${contentType}") for ${query}`
+            );
+        }
+
+        return res.json();
+    }
+
+    /**
+     * will be injected into the adapter's instance
+     * to get all card data
+     *
+     * @returns {array}
+     */
+    async getCards() {
+        const json = await this.fetchJson();
 
         return Promise.all(json.response.resultPacket.results)
             .then((data) => data.map((card) => formatCardDataFunnelback(card)))
@@ -56,13 +74,7 @@ export class funnelbackCardService {
      */
     async getResultsSummary() {
         try {
-        const query = this.validateQuery();
-
-            const res = await fetch(query).catch((error) => {
-                throw new Error(error);
-            });
-
-            const json = await res.json();
+            const json = await this.fetchJson();
 
             return json?.response?.resultPacket?.resultsSummary ?? null;
         } catch (error) {

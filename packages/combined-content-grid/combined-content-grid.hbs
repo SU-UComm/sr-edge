@@ -3,7 +3,10 @@
         {{> linked-heading title=headingData.title isAlwaysLight=headingData.isAlwaysLight ctaLink=headingData.ctaLink ctaNewWindow=headingData.ctaNewWindow ctaText=headingData.ctaText}}
         <div class="su-w-full su-component-featured-grid">
             <div class="su-flex su-flex-wrap lg:su-flex-nowrap su-gap-[68px] md:su-gap-72 lg:su-gap-[160px]">
-                <div class="su-relative su-flex su-flex-wrap md:su-flex-nowrap lg:su-flex-wrap lg:su-order-2 md:su-items-start md:su-content-start su-gap-80 md:su-gap-72 lg:su-gap-[76px] md:su-basis-[39.5%] lg:su-basis-[30%] su-grow before:su-w-full before:md:su-w-full before:su-absolute before:su-bg-black-30 dark:before:su-bg-black before:su-h-px before:lg:su-h-full before:su-left-0 before:su--bottom-35 before:lg:su-bottom-auto before:lg:su-top-0 before:md:su-left-0 lg:before:su-w-px before:lg:su--left-80">
+                <div class="md:su-basis-[58.333%] lg:su-basis-[64.5%] su-grow">
+                    {{> featured-grid items=cardData alignment="left" isNested=true hasNestedGrid=false gridType="stories" includeVerticalVideo=false}}
+                </div>
+                <div class="su-relative su-flex su-flex-wrap md:su-flex-nowrap lg:su-flex-wrap md:su-items-start md:su-content-start su-gap-80 md:su-gap-72 lg:su-gap-[76px] md:su-basis-[39.5%] lg:su-basis-[30%] su-grow before:su-w-full before:md:su-w-full before:su-absolute before:su-bg-black-30 dark:before:su-bg-black before:su-h-px before:lg:su-h-full before:su-left-0 before:su--top-35 before:lg:su-bottom-auto before:lg:su-top-0 before:md:su-left-0 lg:before:su-w-px before:lg:su--left-80">
                     <div class="su-relative su-w-full md:su-h-full lg:su-h-auto">
                     {{#> sidebar-list title=eventData.title icon=eventData.icon ctaText=eventData.ctaText ctaUrl=eventData.ctaUrl ctaIcon=eventData.ctaIcon headingLvl=eventData.headingLvl pbTitle="events"}}
                         {{#> horizontal-card-grid orientation="vertical"}}
@@ -37,9 +40,6 @@
                         {{/ horizontal-card-grid}}
                     {{/ sidebar-list}}
                     </div>
-                </div>
-                <div class="md:su-basis-[58.333%] lg:su-basis-[64.5%] su-grow">
-                    {{> featured-grid items=cardData alignment="left" isNested=true hasNestedGrid=false gridType="stories" includeVerticalVideo=false}}
                 </div>
             </div>
         </div>
