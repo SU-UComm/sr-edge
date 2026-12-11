@@ -1,7 +1,21 @@
-import { cardDataAdapter, funnelbackCardService, matrixCardService, eventCardService, linkedHeadingService, basicAssetUri, uuid, isRealExternalLink } from "../../global/js/utils";
+import {
+    cardDataAdapter,
+    funnelbackCardService,
+    matrixCardService,
+    eventCardService,
+    linkedHeadingService,
+    basicAssetUri,
+    uuid,
+    isRealExternalLink,
+} from '../../global/js/utils';
 import { EventStartEndDate } from '../../global/js/helpers';
 import { processEditor } from '../../global/js/utils/processEditor';
 import combinedContentGridTemplate from './combined-content-grid.hbs';
+import {
+    formatComponentErrorComment,
+    fetchWithGracefulFailure,
+    prependErrorComments,
+} from './fetchWithGracefulFailure';
 
 /**
  * Combined Content Grid component that renders Stories, Events and Announcements within the grid
@@ -10,7 +24,7 @@ import combinedContentGridTemplate from './combined-content-grid.hbs';
 export default {
     /**
      * Renders the Combined Content Grid component.
-     * 
+     *
      * @async
      * @function
      * @param {Object} args - Configuration options for the section.
@@ -35,25 +49,32 @@ export default {
      * @param {string} [info.env.API_IDENTIFIER] - API indentifier.
      * @param {string} [info.env.BASE_DOMAIN] - Base domain.
      * @returns {Promise<string>} The rendered two column text callout HTML or an error message.
-    */
+     */
     async main(args, info) {
         // Extracting environment variables and functions from provided info
-        const { FB_JSON_URL, API_IDENTIFIER, BASE_DOMAIN } = info?.env || info?.set?.environment || {};
+        const { FB_JSON_URL, API_IDENTIFIER, BASE_DOMAIN } =
+            info?.env || info?.set?.environment || {};
         const componentFunctions = info?.fns || null;
         const componentContext = info?.ctx || null;
         const fnsCtx = componentFunctions || componentContext || {};
 
         // CHANGE: change const to let so we can modify later for squizEdit default values
-        let { source, searchQuery, cards, featuredDescription } = args?.contentConfiguration || {};
-        let { displayThumbnails, displayDescriptions } = args?.displayConfiguration || {};
-        let { headingConfiguration, eventsConfiguration, announcementsConfiguration } = args || {};
+        let { source, searchQuery, cards, featuredDescription } =
+            args?.contentConfiguration || {};
+        let { displayThumbnails, displayDescriptions } =
+            args?.displayConfiguration || {};
+        let {
+            headingConfiguration,
+            eventsConfiguration,
+            announcementsConfiguration,
+        } = args || {};
 
         // NEW: squizEdit is a boolean that indicates if the component is being edited in Squiz Editor
         // Must fallback to false, use true to mock the editor
         const squizEdit = componentContext?.editor || false;
         // NEW: squizEditTargets is an object that contains the targets for the squizEdit DOM augmentation
         let squizEditTargets = null;
-        
+
         // NEW: add defaults if squizEdit is true
         if (squizEdit) {
             // Provide default configurations if not present
@@ -62,44 +83,57 @@ export default {
             announcementsConfiguration = announcementsConfiguration || {};
             cards = cards || [];
             // Add default values for inline editable fields
-            headingConfiguration.title = headingConfiguration.title || 'Title text';
-            headingConfiguration.ctaText = headingConfiguration.ctaText || 'Link text';
+            headingConfiguration.title =
+                headingConfiguration.title || 'Title text';
+            headingConfiguration.ctaText =
+                headingConfiguration.ctaText || 'Link text';
             headingConfiguration.ctaUrl = headingConfiguration.ctaUrl || null;
 
-            eventsConfiguration.heading = eventsConfiguration.heading || 'Title text';
-            announcementsConfiguration.heading = announcementsConfiguration.heading || 'Title text';
-            announcementsConfiguration.linkUrl = announcementsConfiguration.linkUrl || 'matrix-asset://StanfordNews/29389';
-            
+            eventsConfiguration.heading =
+                eventsConfiguration.heading || 'Title text';
+            announcementsConfiguration.heading =
+                announcementsConfiguration.heading || 'Title text';
+            announcementsConfiguration.linkUrl =
+                announcementsConfiguration.linkUrl ||
+                'matrix-asset://StanfordNews/29389';
+
             // Provide default content configuration
-            searchQuery = searchQuery || '?collection=sug~sp-stanford-report-search&profile=stanford-report-push-search&log=false&query=!null&sort=date&meta_isTeaser_not=true';
-            
+            searchQuery =
+                searchQuery ||
+                '?collection=sug~sp-stanford-report-search&profile=stanford-report-push-search&log=false&query=!null&sort=date&meta_isTeaser_not=true';
+
             // Provide default events and announcements configuration
-            eventsConfiguration.endPoint = eventsConfiguration.endPoint || 'https://news.stanford.edu/_api/events/query';
-            eventsConfiguration.linkUrl = eventsConfiguration.linkUrl || 'https://events.stanford.edu';
-            
-            announcementsConfiguration.endPoint = announcementsConfiguration.endPoint || '?collection=sug~sp-stanford-report-search&profile=stanford-report-push-search&log=false&query=!null&sort=date&meta_taxonomyAudienceText=External&meta_taxonomyContentTypeText=Announcement&num_ranks=3';
-            
+            eventsConfiguration.endPoint =
+                eventsConfiguration.endPoint ||
+                'https://news.stanford.edu/_api/events/query';
+            eventsConfiguration.linkUrl =
+                eventsConfiguration.linkUrl || 'https://events.stanford.edu';
+
+            announcementsConfiguration.endPoint =
+                announcementsConfiguration.endPoint ||
+                '?collection=sug~sp-stanford-report-search&profile=stanford-report-push-search&log=false&query=!null&sort=date&meta_taxonomyAudienceText=External&meta_taxonomyContentTypeText=Announcement&num_ranks=3';
+
             // Add the targets for the squizEdit DOM augmentation
             // used in processSquizEdit to modify the output to add edit markup
             squizEditTargets = {
-                "headingTitle": {
-                    "field": "headingConfiguration.title"
+                headingTitle: {
+                    field: 'headingConfiguration.title',
                 },
-                "headingCtaText": {
-                    "field": "headingConfiguration.ctaText"
+                headingCtaText: {
+                    field: 'headingConfiguration.ctaText',
                 },
-                "sidebarTitle-events": {
-                    "field": "eventsConfiguration.heading"
+                'sidebarTitle-events': {
+                    field: 'eventsConfiguration.heading',
                 },
-                "sidebarTitle-announcements": {
-                    "field": "announcementsConfiguration.heading"
-                }
+                'sidebarTitle-announcements': {
+                    field: 'announcementsConfiguration.heading',
+                },
             };
-            
+
             // Add featured description target if using Select mode
             if (source === 'Select') {
-                squizEditTargets["description"] = {
-                    "field": "contentConfiguration.featuredDescription"
+                squizEditTargets['description'] = {
+                    field: 'contentConfiguration.featuredDescription',
                 };
             }
         }
@@ -109,98 +143,161 @@ export default {
         if (!squizEdit) {
             // Validate required fields and ensure correct data types
             try {
-                if (source === 'Search' && (typeof searchQuery !== 'string' || searchQuery === '' || searchQuery === '?')) {
+                if (
+                    source === 'Search' &&
+                    (typeof searchQuery !== 'string' ||
+                        searchQuery === '' ||
+                        searchQuery === '?')
+                ) {
                     throw new Error(
-                        `The "searchQuery" field cannot be undefined and must be a non-empty string. The ${JSON.stringify(searchQuery)} was received.`
+                        `The "searchQuery" field cannot be undefined and must be a non-empty string. The ${JSON.stringify(searchQuery)} was received.`,
                     );
                 }
                 if (source === 'Select' && typeof cards !== 'object') {
                     throw new Error(
-                        `The "cards" field must be an array. The ${JSON.stringify(cards)} was received.`
+                        `The "cards" field must be an array. The ${JSON.stringify(cards)} was received.`,
                     );
                 }
-                if (source === 'Select' && featuredDescription && typeof featuredDescription !== 'string') {
+                if (
+                    source === 'Select' &&
+                    featuredDescription &&
+                    typeof featuredDescription !== 'string'
+                ) {
                     throw new Error(
-                        `The "featuredDescription" field must be a string. The ${JSON.stringify(featuredDescription)} was received.`
+                        `The "featuredDescription" field must be a string. The ${JSON.stringify(featuredDescription)} was received.`,
                     );
                 }
-                if (displayThumbnails && typeof displayThumbnails !== 'boolean') {
+                if (
+                    displayThumbnails &&
+                    typeof displayThumbnails !== 'boolean'
+                ) {
                     throw new Error(
-                        `The "displayThumbnails" field must be a boolean. The ${JSON.stringify(displayThumbnails)} was received.`
+                        `The "displayThumbnails" field must be a boolean. The ${JSON.stringify(displayThumbnails)} was received.`,
                     );
                 }
-                if (displayDescriptions && typeof displayDescriptions !== 'boolean') {
+                if (
+                    displayDescriptions &&
+                    typeof displayDescriptions !== 'boolean'
+                ) {
                     throw new Error(
-                        `The "displayDescriptions" field must be a boolean. The ${JSON.stringify(displayDescriptions)} was received.`
+                        `The "displayDescriptions" field must be a boolean. The ${JSON.stringify(displayDescriptions)} was received.`,
                     );
                 }
-                if (headingConfiguration?.title && typeof headingConfiguration.title !== 'string') {
+                if (
+                    headingConfiguration?.title &&
+                    typeof headingConfiguration.title !== 'string'
+                ) {
                     throw new Error(
-                        `The "headingConfiguration.title" field must be a string. The ${JSON.stringify(headingConfiguration.title)} was received.`
+                        `The "headingConfiguration.title" field must be a string. The ${JSON.stringify(headingConfiguration.title)} was received.`,
                     );
                 }
-                if (headingConfiguration?.ctaUrl && typeof headingConfiguration.ctaUrl !== 'string') {
+                if (
+                    headingConfiguration?.ctaUrl &&
+                    typeof headingConfiguration.ctaUrl !== 'string'
+                ) {
                     throw new Error(
-                        `The "headingConfiguration.ctaUrl" field must be a string. The ${JSON.stringify(headingConfiguration.ctaUrl)} was received.`
+                        `The "headingConfiguration.ctaUrl" field must be a string. The ${JSON.stringify(headingConfiguration.ctaUrl)} was received.`,
                     );
                 }
-                if (headingConfiguration?.ctaManualUrl && typeof headingConfiguration.ctaManualUrl !== 'string') {
+                if (
+                    headingConfiguration?.ctaManualUrl &&
+                    typeof headingConfiguration.ctaManualUrl !== 'string'
+                ) {
                     throw new Error(
-                        `The "headingConfiguration.ctaManualUrl" field must be a string. The ${JSON.stringify(headingConfiguration.ctaManualUrl)} was received.`
+                        `The "headingConfiguration.ctaManualUrl" field must be a string. The ${JSON.stringify(headingConfiguration.ctaManualUrl)} was received.`,
                     );
                 }
-                if (headingConfiguration?.ctaText && typeof headingConfiguration.ctaText !== 'string') {
+                if (
+                    headingConfiguration?.ctaText &&
+                    typeof headingConfiguration.ctaText !== 'string'
+                ) {
                     throw new Error(
-                        `The "headingConfiguration.ctaText" field must be a string. The ${JSON.stringify(headingConfiguration.ctaText)} was received.`
+                        `The "headingConfiguration.ctaText" field must be a string. The ${JSON.stringify(headingConfiguration.ctaText)} was received.`,
                     );
                 }
-                if (headingConfiguration?.ctaNewWindow && typeof headingConfiguration.ctaNewWindow !== 'boolean') {
+                if (
+                    headingConfiguration?.ctaNewWindow &&
+                    typeof headingConfiguration.ctaNewWindow !== 'boolean'
+                ) {
                     throw new Error(
-                        `The "headingConfiguration.ctaNewWindow" field must be a boolean. The ${JSON.stringify(headingConfiguration.ctaNewWindow)} was received.`
+                        `The "headingConfiguration.ctaNewWindow" field must be a boolean. The ${JSON.stringify(headingConfiguration.ctaNewWindow)} was received.`,
                     );
                 }
-                if (eventsConfiguration?.heading && typeof eventsConfiguration.heading !== 'string') {
+                if (
+                    eventsConfiguration?.heading &&
+                    typeof eventsConfiguration.heading !== 'string'
+                ) {
                     throw new Error(
-                        `The "eventsConfiguration.heading" field must be a string. The ${JSON.stringify(eventsConfiguration.heading)} was received.`
+                        `The "eventsConfiguration.heading" field must be a string. The ${JSON.stringify(eventsConfiguration.heading)} was received.`,
                     );
                 }
-                if (eventsConfiguration?.endPoint && typeof eventsConfiguration.endPoint !== 'string') {
+                if (
+                    eventsConfiguration?.endPoint &&
+                    typeof eventsConfiguration.endPoint !== 'string'
+                ) {
                     throw new Error(
-                        `The "eventsConfiguration.endPoint" field must be a string. The ${JSON.stringify(eventsConfiguration.endPoint)} was received.`
+                        `The "eventsConfiguration.endPoint" field must be a string. The ${JSON.stringify(eventsConfiguration.endPoint)} was received.`,
                     );
                 }
-                if (eventsConfiguration?.numberOfItems && typeof eventsConfiguration.numberOfItems !== 'number' || ![3, 4, 5, 6].includes(eventsConfiguration.numberOfItems)) {
+                if (
+                    (eventsConfiguration?.numberOfItems &&
+                        typeof eventsConfiguration.numberOfItems !==
+                            'number') ||
+                    ![3, 4, 5, 6].includes(eventsConfiguration.numberOfItems)
+                ) {
                     throw new Error(
-                        `The "eventsConfiguration.numberOfItems" field cannot be undefined and must be a number one of [3, 4, 5, 6]. The ${JSON.stringify(eventsConfiguration.numberOfItems)} was received.`
+                        `The "eventsConfiguration.numberOfItems" field cannot be undefined and must be a number one of [3, 4, 5, 6]. The ${JSON.stringify(eventsConfiguration.numberOfItems)} was received.`,
                     );
                 }
-                if (eventsConfiguration?.linkUrl && typeof eventsConfiguration.linkUrl !== 'string') {
+                if (
+                    eventsConfiguration?.linkUrl &&
+                    typeof eventsConfiguration.linkUrl !== 'string'
+                ) {
                     throw new Error(
-                        `The "eventsConfiguration.linkUrl" field must be a string. The ${JSON.stringify(eventsConfiguration.linkUrl)} was received.`
+                        `The "eventsConfiguration.linkUrl" field must be a string. The ${JSON.stringify(eventsConfiguration.linkUrl)} was received.`,
                     );
                 }
-                if (announcementsConfiguration?.heading && typeof announcementsConfiguration.heading !== 'string') {
+                if (
+                    announcementsConfiguration?.heading &&
+                    typeof announcementsConfiguration.heading !== 'string'
+                ) {
                     throw new Error(
-                        `The "announcementsConfiguration.heading" field must be a string. The ${JSON.stringify(announcementsConfiguration.heading)} was received.`
+                        `The "announcementsConfiguration.heading" field must be a string. The ${JSON.stringify(announcementsConfiguration.heading)} was received.`,
                     );
                 }
-                if (announcementsConfiguration?.endPoint && typeof announcementsConfiguration.endPoint !== 'string') {
+                if (
+                    announcementsConfiguration?.endPoint &&
+                    typeof announcementsConfiguration.endPoint !== 'string'
+                ) {
                     throw new Error(
-                        `The "announcementsConfiguration.endPoint" field must be a string. The ${JSON.stringify(announcementsConfiguration.endPoint)} was received.`
+                        `The "announcementsConfiguration.endPoint" field must be a string. The ${JSON.stringify(announcementsConfiguration.endPoint)} was received.`,
                     );
                 }
-                if (announcementsConfiguration?.numberOfItems && typeof announcementsConfiguration.numberOfItems !== 'number' || ![3, 4, 5, 6].includes(announcementsConfiguration.numberOfItems)) {
+                if (
+                    (announcementsConfiguration?.numberOfItems &&
+                        typeof announcementsConfiguration.numberOfItems !==
+                            'number') ||
+                    ![3, 4, 5, 6].includes(
+                        announcementsConfiguration.numberOfItems,
+                    )
+                ) {
                     throw new Error(
-                        `The "announcementsConfiguration.numberOfItems" field cannot be undefined and must be a number one of [3, 4, 5, 6]. The ${JSON.stringify(announcementsConfiguration.numberOfItems)} was received.`
+                        `The "announcementsConfiguration.numberOfItems" field cannot be undefined and must be a number one of [3, 4, 5, 6]. The ${JSON.stringify(announcementsConfiguration.numberOfItems)} was received.`,
                     );
                 }
-                if (announcementsConfiguration?.linkUrl && typeof announcementsConfiguration.linkUrl !== 'string') {
+                if (
+                    announcementsConfiguration?.linkUrl &&
+                    typeof announcementsConfiguration.linkUrl !== 'string'
+                ) {
                     throw new Error(
-                        `The "announcementsConfiguration.linkUrl" field must be a string. The ${JSON.stringify(announcementsConfiguration.linkUrl)} was received.`
+                        `The "announcementsConfiguration.linkUrl" field must be a string. The ${JSON.stringify(announcementsConfiguration.linkUrl)} was received.`,
                     );
                 }
             } catch (er) {
-                console.error('Error occurred in the Combined Content Grid component: ', er);
+                console.error(
+                    'Error occurred in the Combined Content Grid component: ',
+                    er,
+                );
                 return `<!-- Error occurred in the Combined Content Grid component: ${er.message} -->`;
             }
         }
@@ -214,9 +311,12 @@ export default {
         const modalData = [];
 
         // Determine data source: "Search" (fetching from Funnelback) or "Select" (Matrix API)
-        if (source.toLowerCase() === "search") {
+        if (source.toLowerCase() === 'search') {
             // Compose and fetch the FB search results
-            const service = new funnelbackCardService({ FB_JSON_URL, query: searchQuery });
+            const service = new funnelbackCardService({
+                FB_JSON_URL,
+                query: searchQuery,
+            });
 
             // Set our card service
             adapter.setCardService(service);
@@ -225,12 +325,18 @@ export default {
             try {
                 dataPromise = adapter.getCards();
             } catch (er) {
-                console.error('Error occurred in the Combined Content Grid component: Failed to fetch FB cards data. ', er);
+                console.error(
+                    'Error occurred in the Combined Content Grid component: Failed to fetch FB cards data. ',
+                    er,
+                );
                 return `<!-- Error occurred in the Combined Content Grid component: Failed to fetch FB cards data. ${er.message} -->`;
             }
-        } else if (source.toLowerCase() === "select") {
+        } else if (source.toLowerCase() === 'select') {
             // Create our service
-            const service = new matrixCardService({ BASE_DOMAIN, API_IDENTIFIER });
+            const service = new matrixCardService({
+                BASE_DOMAIN,
+                API_IDENTIFIER,
+            });
 
             // Set our card service
             adapter.setCardService(service);
@@ -239,7 +345,10 @@ export default {
             try {
                 dataPromise = adapter.getCards(cards);
             } catch (er) {
-                console.error('Error occurred in the Combined Content Grid component: Failed to fetch Matrix cards data. ', er);
+                console.error(
+                    'Error occurred in the Combined Content Grid component: Failed to fetch Matrix cards data. ',
+                    er,
+                );
                 return `<!-- Error occurred in the Combined Content Grid component: Failed to fetch Matrix cards data. ${er.message} -->`;
             }
         }
@@ -247,175 +356,209 @@ export default {
         // Start heading service promise
         const headingDataPromise = linkedHeadingService(
             fnsCtx,
-            headingConfiguration
+            headingConfiguration,
         );
 
         // Start events data fetching if configured
         if (eventsConfiguration?.endPoint) {
-            // Create our service
-            const eventService = new eventCardService({ api: eventsConfiguration.endPoint });
+            const eventService = new eventCardService({
+                api: eventsConfiguration.endPoint,
+            });
             const eventAdapter = new cardDataAdapter();
-
-            // Set our card service
             eventAdapter.setCardService(eventService);
-
-            // Get the event cards data
-            try {
-                eventDataPromise = eventAdapter.getCards();
-            } catch (er) {
-                console.error('Error occurred in the Combined Content Grid component: Failed to fetch event cards data. ', er);
-                if (!squizEdit) {
-                    return `<!-- Error occurred in the Combined Content Grid component: Failed to fetch event cards data. ${er.message} -->`;
-                }
-                eventDataPromise = Promise.resolve([]);
-            }
+            eventDataPromise = eventAdapter.getCards();
         }
 
         // Start announcements data fetching if configured
         if (announcementsConfiguration?.endPoint) {
-            // Create our service
-            const announcementService = new funnelbackCardService({ FB_JSON_URL, query: announcementsConfiguration.endPoint });
+            const announcementService = new funnelbackCardService({
+                FB_JSON_URL,
+                query: announcementsConfiguration.endPoint,
+            });
             const announcementAdapter = new cardDataAdapter();
-
-            // Set our card service
             announcementAdapter.setCardService(announcementService);
+            announcementDataPromise = announcementAdapter.getCards();
 
-             // Get the announcements cards data
-             try {
-                announcementDataPromise = announcementAdapter.getCards();
-            } catch (er) {
-                console.error('Error occurred in the Combined Content Grid component: Failed to fetch announcements cards data. ', er);
-                return `<!-- Error occurred in the Combined Content Grid component: Failed to fetch announcements cards data. ${er.message} -->`;
-            }
-
-            // Start announcements page data fetching if configured
-            if (announcementsConfiguration.linkUrl && announcementsConfiguration.linkUrl !== "") {
+            if (
+                announcementsConfiguration.linkUrl &&
+                announcementsConfiguration.linkUrl !== ''
+            ) {
                 announcementPageDataPromise = basicAssetUri(
                     fnsCtx,
-                    announcementsConfiguration.linkUrl
+                    announcementsConfiguration.linkUrl,
                 );
             }
         }
 
-        // Wait for all promises to resolve in parallel
-        const promises = [dataPromise, headingDataPromise];
-        if (eventDataPromise) promises.push(eventDataPromise);
-        if (announcementDataPromise) promises.push(announcementDataPromise);
-        if (announcementPageDataPromise) promises.push(announcementPageDataPromise);
-
-        const results = await Promise.all(promises);
-
-        // if ( results ) return JSON.stringify(results[2]);
-
-        // Extract results
-        const data = results[0];
-        const headingData = results[1];
-        let events = null;
-        let announcements = null;
-        let announcementPageData = null;
-        
-        let resultIndex = 2;
-        if (eventDataPromise) {
-            events = results[resultIndex++];
+        const errorComments = [];
+        let data;
+        try {
+            data = await dataPromise;
+        } catch (er) {
+            console.error(
+                'Error occurred in the Combined Content Grid component: Failed to fetch cards data. ',
+                er,
+            );
+            return formatComponentErrorComment(
+                `Failed to fetch cards data. ${er.message}`,
+            );
         }
-        if (announcementDataPromise) {
-            announcements = results[resultIndex++];
-        }
-        if (announcementPageDataPromise) {
-            announcementPageData = results[resultIndex++];
-        }
+
+        const [
+            headingResult,
+            eventsResult,
+            announcementsResult,
+            announcementPageResult,
+        ] = await Promise.all([
+            fetchWithGracefulFailure(
+                headingDataPromise,
+                'Failed to fetch heading data',
+            ),
+            eventDataPromise
+                ? fetchWithGracefulFailure(
+                      eventDataPromise,
+                      'Failed to fetch event cards data',
+                  )
+                : Promise.resolve({ value: null, errorComment: null }),
+            announcementDataPromise
+                ? fetchWithGracefulFailure(
+                      announcementDataPromise,
+                      'Failed to fetch announcements cards data',
+                  )
+                : Promise.resolve({ value: null, errorComment: null }),
+            announcementPageDataPromise
+                ? fetchWithGracefulFailure(
+                      announcementPageDataPromise,
+                      'Failed to fetch announcements link data',
+                  )
+                : Promise.resolve({ value: null, errorComment: null }),
+        ]);
+
+        [
+            headingResult,
+            eventsResult,
+            announcementsResult,
+            announcementPageResult,
+        ].forEach((result) => {
+            if (result.errorComment) {
+                errorComments.push(result.errorComment);
+            }
+        });
+
+        const headingData = headingResult.value;
+        const events = eventsResult.value;
+        const announcements = announcementsResult.value;
+        const announcementPageData = announcementPageResult.value;
 
         // Process events data
         let eventData = null;
         if (eventsConfiguration?.endPoint && events) {
-            const eventsCards = events.map((item) => {
-                const uniqueID = uuid();
+            const eventsCards = events
+                .map((item) => {
+                    const uniqueID = uuid();
 
-                item.isRealExternalLink = isRealExternalLink(item.liveUrl);
-                item.eventStartEndDate = EventStartEndDate({start: item.date, end: item.endDate});
-                item.uniqueID = uniqueID;
-                item.imageAlt = item.videoUrl ? `Open video ${item.imageAlt} in a modal` : item.imageAlt;
-                item.iconType = item.type?.toLowerCase();
+                    item.isRealExternalLink = isRealExternalLink(item.liveUrl);
+                    item.eventStartEndDate = EventStartEndDate({
+                        start: item.date,
+                        end: item.endDate,
+                    });
+                    item.uniqueID = uniqueID;
+                    item.imageAlt = item.videoUrl
+                        ? `Open video ${item.imageAlt} in a modal`
+                        : item.imageAlt;
+                    item.iconType = item.type?.toLowerCase();
 
-                if (item.type === 'Video' || item.videoUrl) {
-                    modalData.push(
-                        {
-                            isVertical: item.size === "vertical-video",
+                    if (item.type === 'Video' || item.videoUrl) {
+                        modalData.push({
+                            isVertical: item.size === 'vertical-video',
                             videoId: item.videoUrl,
-                            title: `Watch ${item.title}`, 
+                            title: `Watch ${item.title}`,
                             noAutoPlay: true,
                             classes: '',
                             uniqueID: uniqueID,
-                            titleID: 'card-modal'
-                        }
-                    );
-                }
+                            titleID: 'card-modal',
+                        });
+                    }
 
-                return item;
-            }).slice(0, eventsConfiguration.numberOfItems);
+                    return item;
+                })
+                .slice(0, eventsConfiguration.numberOfItems);
 
             eventData = {
-                title: eventsConfiguration.heading, 
+                title: eventsConfiguration.heading,
                 headingLvl: headingData?.title ? 'h3' : 'h2',
-                ctaText: "See all events",
+                ctaText: 'See all events',
                 ctaUrl: eventsConfiguration.linkUrl,
-                ctaIcon: isRealExternalLink(eventsConfiguration.linkUrl) ? "external arrow" : "chevron right",
-                icon: "eventscalendar",
+                ctaIcon: isRealExternalLink(eventsConfiguration.linkUrl)
+                    ? 'external arrow'
+                    : 'chevron right',
+                icon: 'eventscalendar',
                 data: eventsCards,
-            }  
+            };
         }
 
         // Process announcements data
         let announcementData = null;
         if (announcementsConfiguration?.endPoint && announcements) {
-            const announcementsCards = announcements.map((item) => {
-                item.isRealExternalLink = isRealExternalLink(item.liveUrl);
-                return item;
-            }).slice(0, announcementsConfiguration.numberOfItems);
+            const announcementsCards = announcements
+                .map((item) => {
+                    item.isRealExternalLink = isRealExternalLink(item.liveUrl);
+                    return item;
+                })
+                .slice(0, announcementsConfiguration.numberOfItems);
 
             announcementData = {
                 title: announcementsConfiguration.heading,
-                ctaText: "See all announcements",
+                ctaText: 'See all announcements',
                 headingLvl: headingData?.title ? 'h3' : 'h2',
-                icon: "announcements",
+                icon: 'announcements',
                 data: announcementsCards,
-            }
+            };
 
             if (announcementPageData) {
                 announcementData.ctaUrl = announcementPageData.url;
-                announcementData.ctaIcon = isRealExternalLink(announcementPageData.url) ? "external arrow" : "chevron right";
+                announcementData.ctaIcon = isRealExternalLink(
+                    announcementPageData.url,
+                )
+                    ? 'external arrow'
+                    : 'chevron right';
             }
         }
 
         // Prepare supplementary cards
-        const cardData = data.map((card, idx) => {
-            const uniqueID = uuid();
-            // Prepare common card data
-            card.uniqueID = uniqueID;
-            card.cardSize = idx === 0 ? "featured" : "small";
-            card.iconType = card.type.toLowerCase();
-            card.displayThumbnail = idx === 0 ? true : displayThumbnails;
-            card.displayDescription = displayDescriptions;
-            card.description = idx === 0 ? featuredDescription ? featuredDescription : card.description : card.description;
-            card.headingLvl = headingData?.title ? 'h3' : 'h2';
-            
-            // Generate modals for video cards
-            if (card.type === 'Video' || card.videoUrl) {
-                modalData.push(
-                    {
-                        isVertical: card.size === "vertical-video",
+        const cardData = data
+            .map((card, idx) => {
+                const uniqueID = uuid();
+                // Prepare common card data
+                card.uniqueID = uniqueID;
+                card.cardSize = idx === 0 ? 'featured' : 'small';
+                card.iconType = card.type.toLowerCase();
+                card.displayThumbnail = idx === 0 ? true : displayThumbnails;
+                card.displayDescription = displayDescriptions;
+                card.description =
+                    idx === 0
+                        ? featuredDescription
+                            ? featuredDescription
+                            : card.description
+                        : card.description;
+                card.headingLvl = headingData?.title ? 'h3' : 'h2';
+
+                // Generate modals for video cards
+                if (card.type === 'Video' || card.videoUrl) {
+                    modalData.push({
+                        isVertical: card.size === 'vertical-video',
                         videoId: card.videoUrl,
-                        title: `Watch ${card.title}`, 
+                        title: `Watch ${card.title}`,
                         noAutoPlay: true,
                         classes: '',
                         uniqueID: uniqueID,
-                        titleID: 'card-modal'
-                    }
-                );
-            }
+                        titleID: 'card-modal',
+                    });
+                }
 
-            return card
-        }).slice(0, 3);
+                return card;
+            })
+            .slice(0, 3);
 
         // Prepare component data for template rendering
         const componentData = {
@@ -426,10 +569,12 @@ export default {
             announcementData,
         };
 
-        // Return original front end code when squizEdit is false, without modification
-        if (!squizEdit) return combinedContentGridTemplate(componentData);
+        const html = combinedContentGridTemplate(componentData);
+        const output = prependErrorComments(
+            errorComments,
+            squizEdit ? processEditor(html, squizEditTargets) : html,
+        );
 
-        // NEW: process the output to be editable in Squiz Editor
-        return processEditor(combinedContentGridTemplate(componentData), squizEditTargets);
-    }
+        return output;
+    },
 };
